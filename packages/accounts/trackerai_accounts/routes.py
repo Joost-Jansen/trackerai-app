@@ -178,7 +178,7 @@ class Sessions:
             raise AccountError(401, "not_logged_in")
         if session.due_for_renewal(s.claims, self.accounts.config):  # sliding: renewed while in use
             session.issue(response, self.accounts.config, s.id, s.account["session_version"] or 0, s.claims.get("auth"),
-                          session.remembered(s.claims))
+                          session.remembered(s.claims), request=request)
         return s
 
     def ready(self, request: Request, response: Response) -> Session:
@@ -209,8 +209,10 @@ def make_router(accounts: Accounts, app: str | None, client_ip: Callable[[Reques
         if after_leave:
             after_leave()
 
-    def fresh_session(response: Response, account: dict, auth_time: int | None = None, remember: bool = True) -> None:
-        session.issue(response, accounts.config, account["id"], account["session_version"] or 0, auth_time, remember)
+    def fresh_session(request: Request, response: Response, account: dict, auth_time: int | None = None,
+                      remember: bool = True) -> None:
+        session.issue(response, accounts.config, account["id"], account["session_version"] or 0, auth_time, remember,
+                      request=request)
 
     def admin(s: Session = Depends(sessions.ready)) -> Session:
         if not s.account["is_admin"]:
@@ -244,15 +246,15 @@ def make_router(accounts: Accounts, app: str | None, client_ip: Callable[[Reques
                 guards.login_ip.hit(ip)
             raise
         guards.login_name.reset(name)
-        fresh_session(response, account, remember=creds.remember)
+        fresh_session(request, response, account, remember=creds.remember)
         if creds.remember and (creds.totp or "").strip() and accounts.two_step(account):
-            session.issue_device(response, accounts.config, account["id"], account["session_version"] or 0)
+            session.issue_device(response, accounts.config, account["id"], account["session_version"] or 0, request=request)
         v = accounts.view(account)
         return {"ok": True, "username": account["username"], "totp_setup_required": v["totp_setup_required"], "apps": v["apps"]}
 
     @r.post("/api/auth/logout")
-    def logout(response: Response):
-        session.clear(response, accounts.config)
+    def logout(request: Request, response: Response):
+        session.clear(response, accounts.config, request=request)
         return {"ok": True}
 
     @r.post("/api/auth/register")
@@ -263,7 +265,7 @@ def make_router(accounts: Accounts, app: str | None, client_ip: Callable[[Reques
         account = accounts.register(body.username, body.password, body.app or app, display_name=body.display_name or body.name,
                                     invite=body.invite or body.invite_code, locale=body.locale, consent=body.consent,
                                     email=body.email, apps=body.apps)
-        fresh_session(response, account)
+        fresh_session(request, response, account)
         v = accounts.view(account)
         return {"ok": True, "username": account["username"], "is_admin": v["is_admin"], "totp_setup_required": v["totp_setup_required"],
                 "email_verify_required": v["email_verify_required"]}
@@ -279,9 +281,9 @@ def make_router(accounts: Accounts, app: str | None, client_ip: Callable[[Reques
         return accounts.view(accounts.update_profile(s.id, body.display_name, body.locale))
 
     @r.post("/api/account/password")
-    def change_password(body: PasswordChange, response: Response, s: Session = Depends(sessions.current)):
+    def change_password(body: PasswordChange, request: Request, response: Response, s: Session = Depends(sessions.current)):
         """Every other session ends (a stolen cookie with it); this browser gets a new one."""
-        fresh_session(response, accounts.change_password(s.id, body.current, body.new), remember=session.remembered(s.claims))
+        fresh_session(request, response, accounts.change_password(s.id, body.current, body.new), remember=session.remembered(s.claims))
         return {"ok": True}
 
     @r.get("/api/account/totp")
@@ -295,14 +297,14 @@ def make_router(accounts: Accounts, app: str | None, client_ip: Callable[[Reques
         return accounts.totp_setup(s.id)
 
     @r.post("/api/account/totp/enable")
-    def totp_enable(body: Code, response: Response, s: Session = Depends(sessions.current)):
+    def totp_enable(body: Code, request: Request, response: Response, s: Session = Depends(sessions.current)):
         codes = accounts.totp_enable(s.id, body.code)
-        fresh_session(response, accounts.get(s.id), s.claims.get("auth"), session.remembered(s.claims))
+        fresh_session(request, response, accounts.get(s.id), s.claims.get("auth"), session.remembered(s.claims))
         return {"backup_codes": codes}
 
     @r.post("/api/account/totp/disable")
-    def totp_disable(body: Reauth, response: Response, s: Session = Depends(sessions.current)):
-        fresh_session(response, accounts.totp_disable(s.id, body.password, body.code or body.totp or ""), s.claims.get("auth"),
+    def totp_disable(body: Reauth, request: Request, response: Response, s: Session = Depends(sessions.current)):
+        fresh_session(request, response, accounts.totp_disable(s.id, body.password, body.code or body.totp or ""), s.claims.get("auth"),
                       session.remembered(s.claims))
         return {"ok": True}
 
@@ -315,15 +317,15 @@ def make_router(accounts: Accounts, app: str | None, client_ip: Callable[[Reques
         return {"sent_to": accounts.email_start(s.id, body.password, body.email, body.code)}
 
     @r.post("/api/account/email/confirm")
-    def email_confirm(body: Code, response: Response, s: Session = Depends(sessions.current)):
+    def email_confirm(body: Code, request: Request, response: Response, s: Session = Depends(sessions.current)):
         account = accounts.email_confirm(s.id, body.code)
-        fresh_session(response, account, s.claims.get("auth"), session.remembered(s.claims))
+        fresh_session(request, response, account, s.claims.get("auth"), session.remembered(s.claims))
         return accounts.view(account)
 
     @r.post("/api/account/email/disable")
-    def email_disable(body: Reauth, response: Response, s: Session = Depends(sessions.current)):
+    def email_disable(body: Reauth, request: Request, response: Response, s: Session = Depends(sessions.current)):
         account = accounts.email_disable(s.id, body.password, body.code or body.totp or "")
-        fresh_session(response, account, s.claims.get("auth"), session.remembered(s.claims))
+        fresh_session(request, response, account, s.claims.get("auth"), session.remembered(s.claims))
         return {"ok": True}
 
     @r.post("/api/account/email/resend")
@@ -354,10 +356,10 @@ def make_router(accounts: Accounts, app: str | None, client_ip: Callable[[Reques
         return Response(status_code=204)
 
     @r.delete("/api/account")
-    def delete_account(body: Reauth, response: Response, s: Session = Depends(sessions.current)):
+    def delete_account(body: Reauth, request: Request, response: Response, s: Session = Depends(sessions.current)):
         accounts.reauthenticate(s.id, body.password, body.totp or body.code)
         accounts.delete_account(s.id)
-        session.clear(response, accounts.config, device=True)
+        session.clear(response, accounts.config, device=True, request=request)
         swept()
         return {"ok": True}
 

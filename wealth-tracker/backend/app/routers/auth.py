@@ -50,7 +50,7 @@ def register(body: RegisterRequest, request: Request, response: Response):
         folder = local_folder(s)
         if body.app == "money":
             auth_store.grant_beta(folder, "money")
-    account_session.issue(response, accounts.config, account["id"], account["session_version"] or 0)
+    account_session.issue(response, accounts.config, account["id"], account["session_version"] or 0, request=request)
     return {"ok": True}
 
 
@@ -93,7 +93,7 @@ def change_password(body: ChangePasswordRequest, request: Request, response: Res
     s = sessions.current(request, response)
     account = accounts.change_password(s.id, body.current_password, body.new_password)
     account_session.issue(response, accounts.config, account["id"], account["session_version"] or 0, s.claims.get("auth"),
-                          account_session.remembered(s.claims))
+                          account_session.remembered(s.claims), request=request)
     return {"ok": True}
 
 

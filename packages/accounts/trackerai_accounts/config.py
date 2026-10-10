@@ -5,7 +5,7 @@ for the first four, or a session from one is not valid in the other:
     ACCOUNTS_SESSION_SECRET   signs the session cookie (any long random string)
     ACCOUNTS_ENCRYPTION_KEY   a Fernet key that encrypts the two-step login secrets
     SESSION_COOKIE_DOMAIN     the shared parent domain, e.g. "trackerai.nl", so one login holds on every subdomain;
-                              empty: the cookie stays on the host that set it (one app, or local development)
+                              other hosts (e.g. Railway), or empty: cookies stay on the host that set them
 
 and per app, as before:
 

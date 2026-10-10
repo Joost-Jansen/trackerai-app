@@ -107,6 +107,17 @@ Every app must use the same values for these:
 | `ACCOUNTS_ENCRYPTION_KEY` | A Fernet key that encrypts the two-step secrets. Generate one with `python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"`. |
 | `SESSION_COOKIE_DOMAIN` | The shared parent domain, e.g. `trackerai.nl`. Leave it empty for a single app or local development. |
 
+Cookies use that shared domain only when the browser-facing host is the domain itself or one of its subdomains.
+On an alternate host, such as a service's `*.up.railway.app` address, session and remembered-device cookies stay
+on that host. Each alternate host therefore needs its own login and two-step confirmation; it uses the same
+account and data. Renewal, password changes and logout use the same cookie scope as login.
+
+Next's API rewrites forward the browser-facing host in `X-Forwarded-Host`. Other reverse proxies must overwrite
+that header with the incoming host too. This selects only the configured shared domain or host-only cookies;
+it does not change CSRF permissions. Add each alternate frontend's exact HTTPS origin to its API's
+`PUBLIC_ORIGINS`, alongside the existing origins, so authenticated forms work through the internal API proxy.
+Links to the front door, other trackers and provider callbacks still use their configured public addresses.
+
 These can differ per app:
 - `COOKIE_SECURE`
 - `SESSION_DAYS`
@@ -129,7 +140,9 @@ through SMTP. SMTP remains available on hosts that allow it.
 | `SMTP_FROM` | The sender, e.g. `trackerai <login@trackerai.nl>`. The provider must be allowed to send for that domain (SPF and DKIM in its DNS). |
 
 **Security notes:**
-- **Logout is everywhere.** The cookie is on the parent domain, so logging out of one app logs out of all of them.
+- **Logout on the shared domain.** Logging out of one subdomain clears the parent-domain cookie for all of them.
+  Alternate hosts have independent cookies: logout there clears that host's session. Password changes and account
+  suspension still invalidate sessions everywhere.
 - **CSRF.** The browser treats the subdomains as the same site, so `SameSite=Lax` alone does not stop one subdomain
   posting to another. Each app's origin check (`PUBLIC_ORIGINS`) does.
 - **Rate limits.** The per-account login limit lives in the database and counts across apps. The per-IP limits are
