@@ -56,7 +56,11 @@ def holdings_on(transactions: list[dict], day: datetime.date) -> list[dict]:
     cost: dict[str, float] = {}
     names: dict[str, str] = {}
     cutoff = day.isoformat()
-    for t in sorted(transactions, key=lambda t: (t["date"], t.get("id") or 0)):
+    # In the order of the day and the time, as the Portfolio tab replays them
+    # (calculate_positions); the id only breaks a tie. An export lists the newest
+    # trade first, so on a day with a buy and a later sale the sale has the lower
+    # id: in id order it sold nothing and the shares were never sold.
+    for t in sorted(transactions, key=lambda t: (t["date"], t.get("time") or "", t.get("id") or 0)):
         if t["date"] > cutoff:
             break
         isin = t["isin"]

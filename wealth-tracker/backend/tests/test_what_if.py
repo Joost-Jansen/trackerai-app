@@ -46,6 +46,16 @@ def test_a_partial_sale_takes_its_share_of_the_cost():
     assert h["quantity"] == 6 and h["cost_eur"] == 600.0
 
 
+def test_trades_on_one_day_replay_in_the_order_of_their_time_not_their_id():
+    # A broker export lists the newest trade first, so on a day with a buy and a
+    # later sale the sale gets the lower id. Replayed by id, the sale came before
+    # the buy, sold nothing, and the shares stayed in the portfolio for good.
+    buy = {**_t("2026-02-01", "A", "BUY", 10, -1000.0), "id": 2, "time": "09:05"}
+    sell = {**_t("2026-02-01", "A", "SELL", 10, 1100.0), "id": 1, "time": "15:30"}
+    assert what_if.holdings_on([sell, buy], D(2026, 2, 1)) == []
+    assert what_if.holdings_on([sell, buy], D(2026, 3, 1)) == []
+
+
 def test_nothing_held_before_the_first_trade():
     assert what_if.holdings_on(SWITCH, D(2025, 12, 31)) == []
 
