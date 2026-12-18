@@ -8,7 +8,7 @@ export const api = createApi();
 export type Kind = "tab" | "video" | "pdf";
 
 export type Song = {
-  /** the YouTube id, or pdf-… for an uploaded PDF */
+  /** the YouTube id, pdf-… for an uploaded PDF, or tab-… for a tab without a video */
   video: string;
   /** a converted tab, a video kept as it is (no tab to read), or a PDF */
   kind: Kind;

@@ -48,6 +48,9 @@ export function localDay(d: Date = new Date()): string {
   return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
 }
 
+/** A tab written out from a sheet (tab-…) has no video; a PDF (pdf-…) neither. */
+export const hasVideo = (key: string) => !key.startsWith("tab-") && !key.startsWith("pdf-");
+
 /** Where an item opens: a tab in the player, a video on its own, a PDF in the viewer. */
 export const itemHref = (s: Pick<Song, "video" | "kind">) =>
   s.kind === "pdf"

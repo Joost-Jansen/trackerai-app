@@ -53,7 +53,7 @@ songs = Table(
     "songs",
     meta,
     Column("user_id", Integer, ForeignKey("users.id", ondelete="CASCADE"), nullable=False),
-    Column("key", String(40), nullable=False),  # YouTube id, or pdf-… for an uploaded PDF
+    Column("key", String(40), nullable=False),  # YouTube id, pdf-… for an uploaded PDF, tab-… for a tab without a video
     Column("kind", String(10), nullable=False),  # tab, video (kept without a tab) or pdf
     Column("title", String(200), nullable=False),
     Column("artist", String(200), nullable=False, default=""),

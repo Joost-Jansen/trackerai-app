@@ -13,7 +13,7 @@ import Tabs from "@trackerai/ui/ds/Tabs";
 import { HeartIcon, SearchIcon } from "@trackerai/ui/icons";
 import { EmptyState, Tag } from "@trackerai/ui/ds/Feedback";
 import { api, ApiError, STATUSES, type Job, type Song } from "@/lib/api";
-import { allTags, daysAgo, itemHref, matches, SORTS, sortSongs, type Filter, type Sort } from "@/lib/library";
+import { allTags, daysAgo, hasVideo, itemHref, matches, SORTS, sortSongs, type Filter, type Sort } from "@/lib/library";
 import { useT } from "@/lib/i18n";
 import NotesCard from "@/components/NotesCard";
 
@@ -307,9 +307,9 @@ export default function LibraryPage() {
               className="group relative flex gap-3 rounded border border-border bg-surface p-3 transition-colors hover:border-border-strong"
             >
               <Link href={itemHref(s)} className="absolute inset-0 rounded" aria-label={`${s.title} – ${s.artist}`} />
-              {s.kind === "pdf" ? (
+              {!hasVideo(s.video) ? (
                 <span className="grid h-[54px] w-24 flex-none place-items-center rounded-sm bg-surface-2 font-mono text-xs font-semibold text-ink-muted">
-                  PDF
+                  {s.kind === "pdf" ? "PDF" : "TAB"}
                 </span>
               ) : (
                 // eslint-disable-next-line @next/next/no-img-element
