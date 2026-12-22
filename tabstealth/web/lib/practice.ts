@@ -35,12 +35,26 @@ export function typedBar(text: string, bars: number): number | null {
   return Math.min(Math.max(1, Number(digits)), Math.max(1, bars));
 }
 
-/** The loop range in ticks, or null when the bars do not exist. */
-export function rangeTicks(bars: BarTicks[], from: number, to: number): { startTick: number; endTick: number } | null {
+/** One bar as it sounds: `bar` is its index on the sheet. A repeated bar comes up once for every time it is played. */
+export type PlayedBar = BarTicks & { bar: number };
+
+/** The bars in playing order, from alphaTab's tickCache.masterBars: its positions count the repeats, the sheet's do not. */
+export const playedBars = (list: { masterBar: { index: number }; start: number; end: number }[]): PlayedBar[] =>
+  list.map((b) => ({ bar: b.masterBar.index, start: b.start, duration: b.end - b.start }));
+
+/** The loop range in ticks, or null when the bars do not exist. With repeats: up to the first time `to` sounds, from
+ * the last time `from` sounds before it, so a pass has every bar once. */
+export function rangeTicks(bars: PlayedBar[], from: number, to: number): { startTick: number; endTick: number } | null {
+  const count = bars.reduce((n, b) => Math.max(n, b.bar + 1), 0);
   const a = Math.max(1, Math.min(from, to));
-  const b = Math.min(bars.length, Math.max(from, to));
-  if (!bars.length || a > bars.length) return null;
-  return { startTick: bars[a - 1].start, endTick: bars[b - 1].start + bars[b - 1].duration };
+  const b = Math.min(count, Math.max(from, to));
+  if (a > count) return null;
+  const firstFrom = bars.findIndex((x) => x.bar === a - 1);
+  const last = bars.findIndex((x, i) => i >= firstFrom && x.bar === b - 1);
+  if (firstFrom < 0 || last < 0) return null;
+  let first = last;
+  while (bars[first].bar !== a - 1) first--;
+  return { startTick: bars[first].start, endTick: bars[last].start + bars[last].duration };
 }
 
 /** The speed for the next pass. The tab plays any speed; the video steps at least YouTube's 5%. */
@@ -74,8 +88,8 @@ export function videoLoop(
   return { jump: true, pass };
 }
 
-/** Index of the bar that contains `tick` (the last bar for anything after the end). */
-export function barAt(bars: BarTicks[], tick: number): number {
+/** Where in the playing order `tick` is (the last bar for anything after the end). */
+function playedAt(bars: PlayedBar[], tick: number): number {
   let lo = 0;
   let hi = bars.length - 1;
   while (lo < hi) {
@@ -86,8 +100,11 @@ export function barAt(bars: BarTicks[], tick: number): number {
   return lo;
 }
 
+/** Index on the sheet of the bar that sounds at `tick`. */
+export const barAt = (bars: PlayedBar[], tick: number): number => bars[playedAt(bars, tick)]?.bar ?? 0;
+
 /** Which beat of which bar `tick` is in; `beatTicks` is the length of one beat (960 for a quarter). */
-export function beatAt(bars: BarTicks[], tick: number, beatTicks: number): { bar: number; beat: number } {
-  const bar = barAt(bars, tick);
-  return { bar, beat: Math.max(0, Math.floor((tick - bars[bar].start) / beatTicks)) };
+export function beatAt(bars: PlayedBar[], tick: number, beatTicks: number): { bar: number; beat: number } {
+  const at = bars[playedAt(bars, tick)];
+  return { bar: at.bar, beat: Math.max(0, Math.floor((tick - at.start) / beatTicks)) };
 }

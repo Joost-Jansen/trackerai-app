@@ -17,6 +17,7 @@ export type AtNote = {
 };
 
 export type AtMasterBar = {
+  index: number;
   start: number;
   calculateDuration(): number;
   section: { text: string } | null;
@@ -45,6 +46,8 @@ export type AtApi = {
   settings: { fillFromJson(json: object): void };
   renderer: { boundsLookup: { findBeat(beat: AtBeat): { visualBounds: Bounds } | null } | null } | null;
   tickPosition: number;
+  /** the bars in playing order (a repeated bar more than once); there from midiLoad on */
+  tickCache: { masterBars: { masterBar: AtMasterBar; start: number; end: number }[] } | null;
   playbackSpeed: number;
   playbackRange: { startTick: number; endTick: number } | null;
   isLooping: boolean;
@@ -52,6 +55,8 @@ export type AtApi = {
   metronomeVolume: number;
   playerState: number; // 1: playing
   scoreLoaded: AtEvent<AtScore>;
+  midiLoad: AtEvent<unknown>;
+  midiLoaded: AtEvent<unknown>;
   renderFinished: AtEvent<unknown>;
   playerStateChanged: AtEvent<{ state: number }>;
   playerPositionChanged: AtEvent<{ currentTick: number; isSeek: boolean }>;

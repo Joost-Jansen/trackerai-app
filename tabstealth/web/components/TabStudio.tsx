@@ -54,7 +54,17 @@ import BeatEditor from "@/components/BeatEditor";
 import SongChips from "@/components/SongChips";
 import PracticePanel, { PERCENTS } from "@/components/PracticePanel";
 import ReviewPanel, { type ReviewItem } from "@/components/ReviewPanel";
-import { barAt, beatAt as beatOf, DEFAULT_PRACTICE, nextSpeed, rangeTicks, videoLoop, type Practice } from "@/lib/practice";
+import {
+  barAt,
+  beatAt as beatOf,
+  DEFAULT_PRACTICE,
+  nextSpeed,
+  playedBars,
+  rangeTicks,
+  videoLoop,
+  type PlayedBar,
+  type Practice,
+} from "@/lib/practice";
 import { click, countIn } from "@/lib/click";
 import { localDay } from "@/lib/library";
 import type { AtApi, AtBeat, YtPlayer } from "@/lib/vendor";
@@ -124,7 +134,8 @@ export default function TabStudio({ vid }: { vid: string }) {
   practiceRef.current = practice;
   const [passes, setPasses] = useState(0);
   const speedRef = useRef(1);
-  const bars = useRef<BarTicks[]>([]);
+  const bars = useRef<BarTicks[]>([]); // as written on the sheet
+  const played = useRef<PlayedBar[]>([]); // as they sound, repeats included: alphaTab's positions count along these
   const meter = useRef({ numerator: 4, denominator: 4, tempo: 120 });
   const [hands, setHands] = useState(false); // full video by default: its own tab strip stays visible
   const [loaded, setLoaded] = useState(false);
@@ -202,6 +213,7 @@ export default function TabStudio({ vid }: { vid: string }) {
       setViewState(v);
       a.scoreLoaded.on((score) => {
         bars.current = score.masterBars.map((mb) => ({ start: mb.start, duration: mb.calculateDuration() }));
+        played.current = bars.current.map((b, bar) => ({ ...b, bar })); // until midiLoad knows the playing order
         const first = score.masterBars[0];
         meter.current = {
           numerator: first?.timeSignatureNumerator ?? 4,
@@ -211,6 +223,10 @@ export default function TabStudio({ vid }: { vid: string }) {
         clock.current = timing.data ? makeClock(timing.data, bars.current) : null;
         applyPractice();
       });
+      a.midiLoad.on(() => {
+        if (a.tickCache?.masterBars.length) played.current = playedBars(a.tickCache.masterBars);
+      });
+      a.midiLoaded.on(() => applyPractice());
       a.renderFinished.on(() => {
         setLoaded(true);
         const r = restore.current;
@@ -307,14 +323,14 @@ export default function TabStudio({ vid }: { vid: string }) {
       const pr = practiceRef.current;
       if (c && bars.current.length) {
         const time = p.getCurrentTime();
-        const range = pr.loop ? rangeTicks(bars.current, pr.from, pr.to) : null;
+        const range = pr.loop ? rangeTicks(played.current, pr.from, pr.to) : null;
         const step = range ? videoLoop(loop, time, c.tickToTime(range.endTick), now) : null;
         if (range && step?.jump) {
           p.seekTo(c.tickToTime(range.startTick), true);
           if (step.pass) onPass();
         }
         if (pr.metronome) {
-          const b = beatOf(bars.current, c.timeToTick(time), (960 * 4) / meter.current.denominator);
+          const b = beatOf(played.current, c.timeToTick(time), (960 * 4) / meter.current.denominator);
           const key = `${b.bar}:${b.beat}`;
           if (key !== lastBeat) {
             if (lastBeat) click(b.beat === 0);
@@ -380,7 +396,7 @@ export default function TabStudio({ vid }: { vid: string }) {
     }
     // with a loop, start inside it
     const pr = practiceRef.current;
-    const range = pr.loop && clock.current ? rangeTicks(bars.current, pr.from, pr.to) : null;
+    const range = pr.loop && clock.current ? rangeTicks(played.current, pr.from, pr.to) : null;
     if (range && clock.current) {
       const time = p.getCurrentTime();
       if (time < clock.current.tickToTime(range.startTick) - 0.05 || time >= clock.current.tickToTime(range.endTick)) {
@@ -403,7 +419,7 @@ export default function TabStudio({ vid }: { vid: string }) {
     if (!beat) return;
     select(beat);
     setPractice((p) => ({ ...p, loop: true, from: bar + 1, to: bar + 1 }));
-    const tick = bars.current[bar]?.start ?? 0;
+    const tick = played.current.find((b) => b.bar === bar)?.start ?? 0;
     if (at.current) at.current.tickPosition = tick;
     const p = yt.current;
     if (clock.current && p?.seekTo) {
@@ -417,7 +433,7 @@ export default function TabStudio({ vid }: { vid: string }) {
    * loops the bars chosen there instead. */
   const toggleLoop = () => {
     if (practiceRef.current.loop) return setPractice((p) => ({ ...p, loop: false }));
-    const bar = selected ? selected.bar + 1 : barAt(bars.current, at.current?.tickPosition ?? 0) + 1;
+    const bar = selected ? selected.bar + 1 : barAt(played.current, at.current?.tickPosition ?? 0) + 1;
     setPractice((p) => ({ ...p, loop: true, from: bar, to: bar }));
   };
 
@@ -432,8 +448,9 @@ export default function TabStudio({ vid }: { vid: string }) {
     const a = at.current;
     if (!a) return;
     const pr = practiceRef.current;
-    const range = pr.loop ? rangeTicks(bars.current, pr.from, pr.to) : null;
-    a.playbackRange = range;
+    const range = pr.loop ? rangeTicks(played.current, pr.from, pr.to) : null;
+    // one tick short: alphaTab marks the beat at the end tick too, and past the last bar it finds none and marks nothing
+    a.playbackRange = range && { ...range, endTick: range.endTick - 1 };
     a.isLooping = !!range;
     a.countInVolume = pr.countIn ? 1 : 0;
     a.metronomeVolume = pr.metronome ? 1 : 0;
@@ -488,7 +505,7 @@ export default function TabStudio({ vid }: { vid: string }) {
     const id = window.setInterval(() => {
       const s = session.current;
       s.seconds += 1;
-      const bar = barAt(bars.current, at.current?.tickPosition ?? 0);
+      const bar = barAt(played.current, at.current?.tickPosition ?? 0);
       if (s.startBar < 0) s.startBar = bar;
       if (!practiceRef.current.loop && s.startBar === 0 && bar === bars.current.length - 1) s.whole = true;
       if (s.seconds >= 30) flush();

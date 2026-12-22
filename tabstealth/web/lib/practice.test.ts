@@ -1,14 +1,37 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { barAt, beatAt, DEFAULT_PRACTICE, nextSpeed, rangeTicks, typedBar, videoLoop } from "./practice.ts";
+import { barAt, beatAt, DEFAULT_PRACTICE, nextSpeed, playedBars, rangeTicks, typedBar, videoLoop } from "./practice.ts";
 
-const bars = [0, 1, 2, 3, 4].map((i) => ({ start: i * 3840, duration: 3840 }));
+const bars = [0, 1, 2, 3, 4].map((i) => ({ bar: i, start: i * 3840, duration: 3840 }));
+// bars 1 and 2 repeated: what sounds is 1 2 1 2 3 4
+const repeated = [0, 1, 0, 1, 2, 3].map((bar, i) => ({ bar, start: i * 3840, duration: 3840 }));
 
 test("loop range in ticks, in any order, clamped to the song", () => {
   assert.deepEqual(rangeTicks(bars, 2, 3), { startTick: 3840, endTick: 11520 });
   assert.deepEqual(rangeTicks(bars, 3, 2), { startTick: 3840, endTick: 11520 });
   assert.deepEqual(rangeTicks(bars, 4, 99), { startTick: 11520, endTick: 19200 });
   assert.equal(rangeTicks(bars, 9, 12), null);
+});
+
+test("a loop after a repeat is where those bars sound, not where they are written", () => {
+  assert.deepEqual(rangeTicks(repeated, 3, 4), { startTick: 4 * 3840, endTick: 6 * 3840 });
+  assert.deepEqual(rangeTicks(repeated, 4, 4), { startTick: 5 * 3840, endTick: 6 * 3840 });
+  assert.deepEqual(rangeTicks(repeated, 1, 2), { startTick: 0, endTick: 2 * 3840 });
+  // into the bar after the repeat: from its last time through, so every bar sounds once per pass
+  assert.deepEqual(rangeTicks(repeated, 2, 3), { startTick: 3 * 3840, endTick: 5 * 3840 });
+  assert.deepEqual(rangeTicks(repeated, 4, 99), { startTick: 5 * 3840, endTick: 6 * 3840 });
+  assert.equal(rangeTicks(repeated, 5, 6), null);
+});
+
+test("the bar that sounds, with a repeat", () => {
+  assert.equal(barAt(repeated, 2 * 3840), 0); // bar 1 again
+  assert.equal(barAt(repeated, 4 * 3840 + 5), 2);
+  assert.deepEqual(beatAt(repeated, 3 * 3840 + 960, 960), { bar: 1, beat: 1 });
+});
+
+test("the bars as played, from alphaTab's list", () => {
+  const list = [0, 1, 0].map((index, i) => ({ masterBar: { index }, start: i * 3840, end: (i + 1) * 3840 }));
+  assert.deepEqual(playedBars(list), repeated.slice(0, 3));
 });
 
 test("the trainer speeds up per pass up to the target", () => {
