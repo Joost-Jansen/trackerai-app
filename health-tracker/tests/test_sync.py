@@ -47,7 +47,7 @@ def test_strava_rate_limit_keeps_what_was_done(tmp_path):
     acts = [_strava(1), _strava(2)]
     client = FakeStrava(acts, fail_streams_after=1)
     try:
-        sync_strava(tmp_path, client, state)
+        sync_strava(tmp_path, client, state, since=date(2026, 9, 1))
         raise AssertionError("expected RateLimited")
     except RateLimited:
         pass

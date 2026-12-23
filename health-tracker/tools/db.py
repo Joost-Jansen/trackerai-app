@@ -1640,6 +1640,11 @@ def list_entries(s: Scope, kind: str | None = None, limit: int = 100) -> list[di
         ]
 
 
+def delete_entry(s: Scope, entry_id: int) -> bool:
+    with s.engine.begin() as conn:
+        return conn.execute(delete(entries).where(entries.c.id == entry_id, entries.c.user_id == s.user_id)).rowcount > 0
+
+
 # --- plans -----------------------------------------------------------------------------------------------------------
 
 
@@ -1743,6 +1748,20 @@ def update_plan(s: Scope, plan_id: int, **fields) -> None:
             conn.execute(update(plans).where(plans.c.user_id == s.user_id, plans.c.status == "active").values(status="finished"))
         if values:
             conn.execute(update(plans).where(plans.c.id == plan_id, plans.c.user_id == s.user_id).values(**values))
+
+
+def delete_plan(s: Scope, plan_id: int) -> bool:
+    """The plan with its sessions and links. The activities stay, and so do achievements that point to the plan."""
+    with s.engine.begin() as conn:
+        if not _owns_plan(conn, s, plan_id):
+            return False
+        conn.execute(
+            update(achievements).where(achievements.c.user_id == s.user_id, achievements.c.plan_id == plan_id).values(plan_id=None)
+        )
+        conn.execute(delete(plan_links).where(plan_links.c.plan_id == plan_id))
+        conn.execute(delete(sessions).where(sessions.c.plan_id == plan_id))
+        conn.execute(delete(plans).where(plans.c.id == plan_id, plans.c.user_id == s.user_id))
+    return True
 
 
 # --- achievements ------------------------------------------------------------------------------------------------------
