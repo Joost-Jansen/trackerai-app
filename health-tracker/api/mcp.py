@@ -273,6 +273,15 @@ TOOLS = [
         },
     },
     {
+        "name": "delete_plan",
+        "description": "Verwijder een trainingsschema met al zijn sessies, definitief. Activiteiten en vastgelegde prestaties blijven staan. Wil je het schema bewaren, gebruik dan set_plan_status.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {"plan_id": {"type": "integer", "description": "id uit list_plans"}},
+            "required": ["plan_id"],
+        },
+    },
+    {
         "name": "list_achievements",
         "description": "Behaalde prestaties door de tijd, nieuwste eerst: zelf vastgelegde (challenge, wedstrijd, record, mijlpaal) en elk afgerond schema met sessies en km gedaan tegen gepland.",
         "inputSchema": {"type": "object", "properties": {}},
@@ -291,6 +300,15 @@ TOOLS = [
                 "plan_id": {"type": "integer", "description": "het schema waar het bij hoort"},
             },
             "required": ["title"],
+        },
+    },
+    {
+        "name": "delete_achievement",
+        "description": "Verwijder een zelf vastgelegde prestatie, definitief. Een afgerond schema in de lijst is geen losse prestatie: verwijder dat met delete_plan.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {"id": {"type": "integer", "description": "id uit list_achievements"}},
+            "required": ["id"],
         },
     },
     {
@@ -321,6 +339,15 @@ TOOLS = [
                 "kind": {"type": "string", "enum": ["log", "analysis"], "default": "log"},
                 "limit": {"type": "integer", "default": 10},
             },
+        },
+    },
+    {
+        "name": "delete_log",
+        "description": "Verwijder een logentry of analyse, definitief.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {"id": {"type": "integer", "description": "id uit list_log"}},
+            "required": ["id"],
         },
     },
     {
@@ -367,9 +394,12 @@ WRITE_NAMES = {
     "add_gear",
     "update_gear",
     "delete_gear",
+    "delete_plan",
+    "delete_achievement",
+    "delete_log",
 }
 # Writes that delete or overwrite what was there: an assistant should ask first.
-DESTRUCTIVE_NAMES = {"delete_gear", "replace_plan_sessions", "update_doc"}
+DESTRUCTIVE_NAMES = {"delete_gear", "delete_plan", "delete_achievement", "delete_log", "replace_plan_sessions", "update_doc"}
 
 MEAL_TABLE_HELP = (
     "Markdown- of CSV-tabel met kopregel. Kolommen: Voedingsmiddel (naam of code als nevo:1234 uit search_foods, verplicht), "
@@ -595,7 +625,8 @@ def achievements_md(items: list[dict]) -> str:
     out = []
     for a in items:
         head = f"## {a['day']}: {a['title']} ({ACHIEVEMENT_KIND_NL.get(a['kind'], a['kind'])}"
-        head += f", schema {a['plan_id']})" if a.get("plan_id") else ")"
+        head += f", schema {a['plan_id']}" if a.get("plan_id") else ""
+        head += f", id {a['id']})" if a.get("source") == "manual" else ")"
         out.append(head)
         if a.get("summary"):
             m = a["summary"]
@@ -974,6 +1005,19 @@ class Server:
                         db.set_plan_status(self.engine, p["id"], "finished")
             db.set_plan_status(self.engine, plan["id"], status)
             return f"Schema {plan['id']} ({plan['title']}) staat op {PLAN_STATUS_NL[status]}."
+        if name == "delete_plan":
+            if not args.get("plan_id"):  # never the active plan by default
+                raise ToolError("geef plan_id, uit list_plans")
+            plan = self._plan(int(args["plan_id"]))
+            db.delete_plan(self.engine, plan["id"])
+            return f"Schema {plan['id']} ({plan['title']}) verwijderd, met {len(plan['sessions'])} sessies."
+        if name in ("delete_achievement", "delete_log"):
+            if not args.get("id"):
+                raise ToolError("geef id")
+            remove, what = (db.delete_achievement, "Prestatie") if name == "delete_achievement" else (db.delete_entry, "Logentry")
+            if not remove(self.engine, int(args["id"])):
+                raise ToolError(f"{what} {args['id']} bestaat niet")
+            return f"{what} {args['id']} verwijderd."
         if name == "add_log":
             kind = args.get("kind") or "log"
             if kind not in ("log", "analysis"):
@@ -987,7 +1031,9 @@ class Server:
             return f"{'Logentry' if kind == 'log' else 'Analyse'} {eid} opgeslagen voor {day}."
         if name == "list_log":
             rows = db.list_entries(self.engine, kind=args.get("kind") or "log", limit=min(int(args.get("limit") or 10), 100))
-            return "\n\n".join(f"## {e['day']}: {e['title']} ({e['author']})\n{e['body'].strip()}" for e in rows) or "Nog niets."
+            return (
+                "\n\n".join(f"## {e['day']}: {e['title']} ({e['author']}, id {e['id']})\n{e['body'].strip()}" for e in rows) or "Nog niets."
+            )
         if name in ("get_doc", "update_doc"):
             key = args.get("key")
             if key not in ("profile", "goals"):

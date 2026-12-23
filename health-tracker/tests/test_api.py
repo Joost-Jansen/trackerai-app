@@ -223,7 +223,7 @@ def test_a_draft_plan_leaves_the_active_plan_alone_until_activated(client):
         "/api/plans", json={"title": "Marathon", "sessions": [{"date": "2026-09-29", "sport": "run", "distance_km": 10}]}
     ).json()
     draft = client.post(
-        "/api/plans", json={"title": "Advent", "status": "draft", "sessions": [{"date": "2026-12-01", "sport": "run"}]}
+        "/api/plans", json={"title": "Advent", "status": "draft", "sessions": [{"date": "2099-12-01", "sport": "run"}]}
     ).json()
     assert draft["status"] == "draft" and client.get("/api/plans/active").json()["plan"]["id"] == active["id"]
     assert client.post("/api/plans", json={"title": "x", "status": "finished"}).json()["code"] == "invalid_plan_status"

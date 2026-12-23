@@ -43,6 +43,8 @@ def test_plans_are_private_per_user():
     with pytest.raises(KeyError):
         db.replace_sessions(b, pa, [{"date": "2026-10-01", "sport": "run"}])
     db.set_plan_status(b, pa, "stopped")
+    assert not db.delete_plan(b, pa) and not db.delete_entry(b, db.add_entry(a, "log", "t", "b", "alice"))
+    assert len(db.list_entries(a)) == 1
     assert db.get_plan(a, pa)["status"] == "active"
 
 

@@ -138,8 +138,36 @@ def test_plans_listed_opened_by_id_drafted_and_achievements(client):
     assert not err and "2026-12-24" in text
     assert call(client, "add_achievement", title="x", kind="fout")[1] is True
     out = call(client, "list_achievements")[0]
-    assert out.index("Adventskalender voltooid (challenge)") < out.index("Marathon (schema afgerond")
+    assert out.index("Adventskalender voltooid (challenge") < out.index("Marathon (schema afgerond")
     assert "1/1 sessies gedaan, 0 gemist, 10.0 van 10.0 km" in out and "24/24 runs" in out
+
+
+def test_plan_achievement_and_log_deleted(client):
+    table = "| Datum | Sport | Km |\n|---|---|---|\n| 2026-09-29 | lopen | 10 |"
+    call(client, "create_plan", title="Marathon", table=table)
+    pid = int(call(client, "list_plans")[0].splitlines()[2].split("|")[1])
+    runs = call(client, "list_activities")[0]
+    call(client, "add_achievement", title="Challenge", plan_id=pid)
+
+    assert call(client, "delete_plan")[1] is True  # no id: the active plan stays
+    assert call(client, "delete_plan", plan_id=999)[1] is True
+    text, err = call(client, "delete_plan", plan_id=pid)
+    assert not err and "Marathon" in text and "1 sessies" in text
+    assert "Marathon" not in call(client, "list_plans")[0]
+    assert call(client, "delete_plan", plan_id=pid)[1] is True
+    assert call(client, "list_activities")[0] == runs
+
+    out = call(client, "list_achievements")[0]
+    assert "Challenge" in out and "schema" not in out  # kept, without the plan
+    aid = int(out.split("id ")[1].split(")")[0])
+    assert call(client, "delete_achievement", id=aid)[1] is False
+    assert call(client, "delete_achievement", id=aid)[1] is True
+
+    call(client, "add_log", title="Fout", body="weg")
+    eid = int(call(client, "list_log")[0].split("id ")[1].split(")")[0])
+    assert call(client, "delete_log", id=eid)[1] is False
+    assert call(client, "delete_log", id=eid)[1] is True
+    assert "Fout" not in call(client, "list_log")[0]
 
 
 def tool(client, name, args):
@@ -213,4 +241,6 @@ def test_write_tools_say_what_they_do(client):
     }
     assert tools["list_activities"]["readOnlyHint"] and not tools["list_activities"]["destructiveHint"]
     assert not tools["add_log"]["readOnlyHint"] and not tools["add_log"]["destructiveHint"]
-    assert tools["delete_gear"]["destructiveHint"] and tools["sync_now"]["openWorldHint"]
+    assert (
+        all(tools[f"delete_{x}"]["destructiveHint"] for x in ("gear", "plan", "achievement", "log")) and tools["sync_now"]["openWorldHint"]
+    )
