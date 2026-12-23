@@ -56,7 +56,7 @@ import PracticePanel, { PERCENTS } from "@/components/PracticePanel";
 import ReviewPanel, { type ReviewItem } from "@/components/ReviewPanel";
 import { barAt, beatAt as beatOf, DEFAULT_PRACTICE, nextSpeed, rangeTicks, type Practice } from "@/lib/practice";
 import { click, countIn } from "@/lib/click";
-import { localDay } from "@/lib/library";
+import { hasVideo, localDay } from "@/lib/library";
 import type { AtApi, AtBeat, YtPlayer } from "@/lib/vendor";
 
 type Source = "video" | "tab";
@@ -80,7 +80,13 @@ export default function TabStudio({ vid }: { vid: string }) {
   const t = useT();
   const qc = useQueryClient();
   const songs = useQuery({ queryKey: ["songs"], queryFn: () => api.get<Song[]>("/api/songs") });
-  const timing = useQuery({ queryKey: ["timing", vid], queryFn: () => api.get<Timing>(`/api/songs/${vid}/timing`) });
+  // a tab written out from a sheet has no video: it plays with the tab's own sound and shows no video panel
+  const video = hasVideo(vid);
+  const timing = useQuery({
+    queryKey: ["timing", vid],
+    queryFn: () => api.get<Timing>(`/api/songs/${vid}/timing`),
+    enabled: video,
+  });
   const song = songs.data?.find((s) => s.video === vid);
 
   const sheet = useRef<HTMLDivElement>(null);
@@ -110,12 +116,12 @@ export default function TabStudio({ vid }: { vid: string }) {
   const at = useRef<AtApi | null>(null);
   const yt = useRef<YtPlayer | null>(null);
   const clock = useRef<Clock | null>(null);
-  const sourceRef = useRef<Source>("video");
+  const sourceRef = useRef<Source>(video ? "video" : "tab");
   // after a reload of the tab (save, undo, redo): where the cursor was and which beat to select
   const restore = useRef<{ tick: number; spot: Spot | null } | null>(null);
   const [view, setViewState] = useState<SheetView | null>(null); // read from this device once mounted
 
-  const [source, setSourceState] = useState<Source>("video");
+  const [source, setSourceState] = useState<Source>(video ? "video" : "tab");
   const [playing, setPlaying] = useState(false);
   const [speed, setSpeed] = useState(1);
   // practising (lib/practice.ts): loop range, speed trainer, count-in, metronome; the refs feed the player callbacks
@@ -326,6 +332,13 @@ export default function TabStudio({ vid }: { vid: string }) {
       lastPush = now;
       at.current.tickPosition = clock.current.timeToTick(p.getCurrentTime());
     };
+    if (!video) {
+      raf = requestAnimationFrame(follow); // no video to follow: keeping the played bar in view is all it does
+      return () => {
+        alive = false;
+        cancelAnimationFrame(raf);
+      };
+    }
     void loadYouTube().then((YT) => {
       if (!alive || !ytEl.current) return;
       yt.current = new YT.Player(ytEl.current, {
@@ -345,7 +358,7 @@ export default function TabStudio({ vid }: { vid: string }) {
       yt.current?.destroy?.();
       yt.current = null;
     };
-  }, [vid]);
+  }, [vid, video]);
 
   // ── transport ──────────────────────────────────────────────────────────────
   const setSource = (s: Source) => {
@@ -730,7 +743,7 @@ export default function TabStudio({ vid }: { vid: string }) {
   const files = [
     { label: t.song.downloadGp5, run: () => download(tabUrl, song?.file) },
     { label: t.song.downloadText, run: () => download(`/api/songs/${vid}/text`) },
-    { label: t.song.reanalyse, run: () => void reanalyse() },
+    ...(video ? [{ label: t.song.reanalyse, run: () => void reanalyse() }] : []),
     ...(song?.edited ? [{ label: t.song.restore, run: () => void restoreOriginal() }] : []),
     { label: t.watch.remove, run: () => void removeSong(), danger: true },
   ];
@@ -766,17 +779,19 @@ export default function TabStudio({ vid }: { vid: string }) {
       >
         <RepeatIcon className="h-[15px] w-[15px]" />
       </button>
-      <Tabs
-        className="ml-1.5"
-        items={[
-          { id: "video", label: <SoundLabel icon={<VideoIcon className="h-[15px] w-[15px]" />} text={t.song.soundVideo} /> },
-          { id: "tab", label: <SoundLabel icon={<MusicIcon className="h-[15px] w-[15px]" />} text={t.song.soundTab} /> },
-        ]}
-        value={source}
-        onChange={(id: string) => setSource(id as Source)}
-        ariaLabel={t.song.sound}
-        variant="segmented"
-      />
+      {video && (
+        <Tabs
+          className="ml-1.5"
+          items={[
+            { id: "video", label: <SoundLabel icon={<VideoIcon className="h-[15px] w-[15px]" />} text={t.song.soundVideo} /> },
+            { id: "tab", label: <SoundLabel icon={<MusicIcon className="h-[15px] w-[15px]" />} text={t.song.soundTab} /> },
+          ]}
+          value={source}
+          onChange={(id: string) => setSource(id as Source)}
+          ariaLabel={t.song.sound}
+          variant="segmented"
+        />
+      )}
     </div>
   );
 
@@ -835,26 +850,30 @@ export default function TabStudio({ vid }: { vid: string }) {
             <div className="min-w-0 flex-1">
               <div className="sm:hidden">{titleBar}</div>
             </div>
-            <button
-              type="button"
-              className="ds-btn ds-btn--ghost ds-btn--sm flex-none !px-2 text-xs"
-              aria-expanded={videoOpen}
-              onClick={() => toggle("video", !videoOpen, setVideoOpen)}
-            >
-              <VideoIcon className="h-[15px] w-[15px]" />
-              {videoOpen ? t.song.hideVideo : t.song.showVideo}
-            </button>
+            {video && (
+              <button
+                type="button"
+                className="ds-btn ds-btn--ghost ds-btn--sm flex-none !px-2 text-xs"
+                aria-expanded={videoOpen}
+                onClick={() => toggle("video", !videoOpen, setVideoOpen)}
+              >
+                <VideoIcon className="h-[15px] w-[15px]" />
+                {videoOpen ? t.song.hideVideo : t.song.showVideo}
+              </button>
+            )}
           </div>
           {/* folded, the player keeps running at zero height: sound and sync carry on, the tab gets the room */}
-          <div
-            className={`ts-video mx-auto w-full ${videoOpen ? "" : "max-lg:!h-0 max-lg:!border-0"}`}
-            // the fold (max-lg:h-0) only applies below the two-column layout; wide, the video always shows
-            style={{ aspectRatio: `16 / ${9 * crop}`, maxWidth: `calc(34vh * ${16 / (9 * crop)})` }}
-          >
-            <div style={{ position: "absolute", inset: 0, height: `${100 / crop}%` }}>
-              <div ref={ytEl} />
+          {video && (
+            <div
+              className={`ts-video mx-auto w-full ${videoOpen ? "" : "max-lg:!h-0 max-lg:!border-0"}`}
+              // the fold (max-lg:h-0) only applies below the two-column layout; wide, the video always shows
+              style={{ aspectRatio: `16 / ${9 * crop}`, maxWidth: `calc(34vh * ${16 / (9 * crop)})` }}
+            >
+              <div style={{ position: "absolute", inset: 0, height: `${100 / crop}%` }}>
+                <div ref={ytEl} />
+              </div>
             </div>
-          </div>
+          )}
           {/* Everything for playing in one row under the video (pinned with it on a narrow screen): play, stop, loop, the
               sound, the speed, hands only, and the review queue and practice settings, whose panels open below. */}
           <div className="flex flex-wrap items-center gap-1.5 text-sm">
@@ -872,16 +891,18 @@ export default function TabStudio({ vid }: { vid: string }) {
                 </option>
               ))}
             </Select>
-            <button
-              type="button"
-              aria-pressed={hands}
-              aria-label={t.song.hands}
-              title={t.song.hands}
-              onClick={() => setHands((v) => !v)}
-              className={`ds-btn ds-btn--sm ds-btn--secondary !px-2 ${hands ? "!border-brand !bg-brand-tint !text-brand" : ""}`}
-            >
-              <HandIcon className="h-[15px] w-[15px]" />
-            </button>
+            {video && (
+              <button
+                type="button"
+                aria-pressed={hands}
+                aria-label={t.song.hands}
+                title={t.song.hands}
+                onClick={() => setHands((v) => !v)}
+                className={`ds-btn ds-btn--sm ds-btn--secondary !px-2 ${hands ? "!border-brand !bg-brand-tint !text-brand" : ""}`}
+              >
+                <HandIcon className="h-[15px] w-[15px]" />
+              </button>
+            )}
             <div className="ml-auto flex items-center gap-1.5">
               {reviewList.length > 0 && (
                 <button

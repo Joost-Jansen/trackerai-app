@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { allTags, daysAgo, itemHref, localDay, matches, sortSongs, type Filter, type Sort } from "./library.ts";
+import { allTags, daysAgo, hasVideo, itemHref, localDay, matches, sortSongs, type Filter, type Sort } from "./library.ts";
 import type { Song } from "./api.ts";
 
 const song = (title: string, artist: string, extra: object = {}) => ({
@@ -68,4 +68,10 @@ test("kinds: filter and where each opens", () => {
   assert.equal(itemHref({ video: "abc", kind: "video" }), "/watch/?v=abc");
   assert.equal(itemHref({ video: "pdf-1", kind: "pdf" }), "/pdf/?id=pdf-1");
   assert.equal(itemHref({ video: "abc", kind: "tab" }), "/song/?v=abc");
+});
+
+test("only YouTube keys have a video", () => {
+  assert.equal(hasVideo("abcdefghijk"), true);
+  assert.equal(hasVideo("tab-0123456789"), false);
+  assert.equal(hasVideo("pdf-0123456789"), false);
 });

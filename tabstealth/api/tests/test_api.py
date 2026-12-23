@@ -414,6 +414,22 @@ def test_importing_a_library_export(library, tmp_path):
     assert c.post("/api/library/import", content=b"not a zip").status_code == 400
 
 
+def test_a_tab_without_a_video(library, tmp_path):
+    # written out from a sheet, not read from a video: no timing, and nothing to convert
+    (tmp_path / "sheet").mkdir()
+    folder = export_folder(tmp_path / "sheet")
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w") as z:
+        z.writestr("index.json", json.dumps({"tab-0123456789": {"kind": "tab", "file": "City.gp5", "title": "City", "artist": "Me"}}))
+        z.write(folder / "A - B.gp5", "City.gp5")
+    c = library.c
+    assert c.post("/api/library/import", content=buf.getvalue()).json()["songs"] == ["tab-0123456789"]
+    assert {s["video"]: s["kind"] for s in c.get("/api/songs").json()}["tab-0123456789"] == "tab"
+    assert c.get("/api/songs/tab-0123456789/tab").content == (folder / "A - B.gp5").read_bytes()
+    assert c.get("/api/songs/tab-0123456789/timing").status_code == 404
+    assert c.post("/api/songs/tab-0123456789/convert").status_code == 400
+
+
 def test_a_download_youtube_refuses_is_tried_again(monkeypatch, tmp_path):
     # YouTube sometimes answers 403 for a moment; the same download works a little later
     import subprocess

@@ -52,7 +52,7 @@ PDF_MAX = 40 * 1024 * 1024
 IMPORT_MAX = 200 * 1024 * 1024  # a whole library with its PDFs, as one export
 JSON_BODY_MAX = 256 * 1024
 VIDEO_ID = re.compile(r"(?:v=|youtu\.be/|shorts/|embed/)([\w-]{11})|^([\w-]{11})$")
-KEY = re.compile(r"^([\w-]{11}|pdf-[0-9a-f]{10})$")
+KEY = re.compile(r"^([\w-]{11}|pdf-[0-9a-f]{10}|tab-[0-9a-f]{10})$")  # YouTube id, an uploaded PDF, a tab without a video
 API_CSP = "default-src 'none'; img-src 'self'; style-src 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'"
 # a PDF is shown in a frame of tabstealth's own page (the site passes /api/* on under its own origin)
 PDF_HEADERS = {
@@ -667,6 +667,8 @@ def create_app(engine=None, accounts: Accounts | None = None, jobs: Jobs | None 
         row, url = song(uid, vid, "gp5", "orig_gp5"), f"https://www.youtube.com/watch?v={vid}"
         if row["kind"] == "pdf":
             raise HTTPException(400, "a PDF cannot be converted")
+        if vid.startswith("tab-"):
+            raise HTTPException(400, "a tab without a video cannot be converted")
         if row["kind"] == "video":
             return jobs.add(uid, url)
         overwrite = bool(body and body.overwrite_edits)
