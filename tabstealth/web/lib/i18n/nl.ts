@@ -44,7 +44,7 @@ export const nl = {
     invalid: "Dit is geen YouTube-link",
     jobs: "Bezig met omzetten",
     status: { queued: "In de wachtrij", running: "Bezig", done: "Klaar", failed: "Mislukt" },
-    modes: { tab: "Tab omzetten", video: "Video bewaren", pdf: "PDF", import: "Importeren" },
+    modes: { tab: "Tab omzetten", video: "Video bewaren", gp: "Guitar Pro", pdf: "PDF", import: "Importeren" },
     kindTag: { video: "Video", pdf: "PDF" },
     kinds: { tab: "Tabs", video: "Video's", pdf: "PDF's" },
     allKinds: "Alle soorten",
@@ -54,6 +54,10 @@ export const nl = {
     uploadButton: "Uploaden",
     pdfLabel: "PDF-bestand (tab, akkoorden, bladmuziek)",
     choosePdf: "Kies eerst een PDF",
+    gpLabel: "Guitar Pro-bestand (.gp3, .gp4 of .gp5)",
+    gpHint:
+      "Van meerdere tracks blijft de eerste zessnarige gitaar over. Exporteer een nieuwer bestand (.gp, .gpx) eerst als Guitar Pro 5.",
+    chooseGp: "Kies eerst een Guitar Pro-bestand",
     exportLabel: "Export van de converter (.zip)",
     exportHint:
       "Gemaakt met python -m tabreader export op je computer: een song die daar is omgezet, of een hele bibliotheek. Je aanpassingen in tabstealth blijven staan.",

@@ -114,7 +114,7 @@ def write_gp5(song: Song, path: str, meta: Meta) -> None:
                         if getattr(n, "harmonic", False):
                             note.effect.harmonic = gp.NaturalHarmonic()
                         if getattr(n, "bend", 0):
-                            st = n.bend // 50  # semitones: 1 half, 2 full
+                            st = n.bend // 25  # quarter tones: 2 half, 4 full
                             note.effect.bend = gp.BendEffect(
                                 type=gp.BendType.bend, value=n.bend, points=[gp.BendPoint(0, 0), gp.BendPoint(6, st), gp.BendPoint(12, st)]
                             )

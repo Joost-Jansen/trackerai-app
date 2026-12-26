@@ -32,7 +32,7 @@ turns it into a real Guitar Pro 5 file, then plays it next to the original video
 - **Text tab**: rendered from the current `.gp5`, edits included, with sections, chords, strums and technique marks.
 - **Library**: paste a YouTube link (a video or a playlist) and it converts in the background; or keep a video as it
   is (a lick or a lesson with no tab to read: speed and an A-B loop, convertible later), or upload a PDF (a tab, a
-  chord sheet). Search, sort, filter by kind, status (new, checking, learning, mastered), tag, favourite or "to review".
+  chord sheet) or a Guitar Pro 3-5 file. Search, sort, filter by kind, status (new, checking, learning, mastered), tag, favourite or "to review".
 - **Theory**: one interactive neck for a key and a scale (major, the minors, pentatonic and blues, the modes): every
   note by name or interval, the positions as guitarists learn them, or every note on the neck; the chords of the key
   as chord boxes, a clickable circle of fifths and common progressions in the key. Click to hear a note, play the
@@ -73,6 +73,10 @@ TABSTEALTH_DATA=~/tabstealth-data .venv/bin/python -m tabreader --playlist "http
 Each conversion writes `report.json` next to its cache: measures, tempo, swing, capo, the number of misread measure
 numbers and low-confidence notes, and the measures whose rhythm came from note spacing instead of the cursor (look at
 those first).
+
+Tabs the converter cannot read (screenshots, a PDF, a video without a tab) go in as a text sheet, a line per bar, and
+songs in the library can be changed the same way: `api/library.py` (`python library.py -h`; the format is at the top of
+`api/tabreader/sheet.py`, the design in `docs/tabstealth-chat-tabs.md`).
 
 ## Tests
 
