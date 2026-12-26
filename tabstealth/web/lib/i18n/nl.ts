@@ -292,7 +292,7 @@ export const nl = {
     convert: "Toch omzetten naar tab",
     converting: "Omzetten gestart: de voortgang staat in de bibliotheek. Lukt het, dan wordt dit een tab.",
     remove: "Uit de bibliotheek",
-    removeConfirm: (title: string) => `${title} uit de bibliotheek halen? De bestanden gaan naar de prullenbak van de bibliotheek.`,
+    removeConfirm: (title: string) => `${title} uit de bibliotheek halen? Dit kun je niet ongedaan maken.`,
     openPdf: "PDF openen",
   },
   help: {
