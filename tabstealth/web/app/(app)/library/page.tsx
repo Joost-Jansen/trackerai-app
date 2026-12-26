@@ -10,7 +10,7 @@ import Card from "@trackerai/ui/components/Card";
 import { Button } from "@trackerai/ui/ds/Button";
 import { Input, Select } from "@trackerai/ui/ds/Field";
 import Tabs from "@trackerai/ui/ds/Tabs";
-import { HeartIcon, SearchIcon } from "@trackerai/ui/icons";
+import { CloseIcon, HeartIcon, SearchIcon } from "@trackerai/ui/icons";
 import { EmptyState, Tag } from "@trackerai/ui/ds/Feedback";
 import { api, ApiError, STATUSES, type Job, type Song } from "@/lib/api";
 import { allTags, daysAgo, hasVideo, itemHref, matches, SORTS, sortSongs, type Filter, type Sort } from "@/lib/library";
@@ -117,6 +117,10 @@ export default function LibraryPage() {
     sort,
   );
   const tags = allTags(all);
+  const remove = useMutation({
+    mutationFn: (s: Song) => api.del(`/api/songs/${s.video}`),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["songs"] }),
+  });
   const star = useMutation({
     mutationFn: (s: Song) => api.patch(`/api/songs/${s.video}`, { favourite: !s.favourite }),
     onSuccess: () => void qc.invalidateQueries({ queryKey: ["songs"] }),
@@ -335,6 +339,16 @@ export default function LibraryPage() {
                     className={`relative z-10 -mr-1 -mt-1 rounded-sm p-1 ${s.favourite ? "text-brand" : "text-ink-muted opacity-50 hover:opacity-100"}`}
                   >
                     <HeartIcon className="h-4 w-4" fill={s.favourite ? "currentColor" : "none"} />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => window.confirm(t.watch.removeConfirm(s.title)) && remove.mutate(s)}
+                    disabled={remove.isPending}
+                    aria-label={`${t.watch.remove}: ${s.title}`}
+                    title={t.watch.remove}
+                    className="relative z-10 -mr-1 -mt-1 rounded-sm p-1 text-ink-muted opacity-50 hover:text-loss hover:opacity-100"
+                  >
+                    <CloseIcon className="h-4 w-4" />
                   </button>
                 </div>
                 <div className="mt-1.5 flex flex-wrap items-center gap-1.5 text-[11px] text-ink-muted">

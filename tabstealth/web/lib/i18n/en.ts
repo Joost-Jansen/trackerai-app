@@ -287,7 +287,7 @@ export const en: Messages = {
     convert: "Convert to tab after all",
     converting: "Converting: the progress shows in the library. If it works, this becomes a tab.",
     remove: "Remove from library",
-    removeConfirm: (title: string) => `Remove ${title} from the library? Its files go to the library's trash.`,
+    removeConfirm: (title: string) => `Remove ${title} from the library? This cannot be undone.`,
     openPdf: "Open PDF",
   },
   help: {
