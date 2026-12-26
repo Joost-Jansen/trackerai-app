@@ -44,7 +44,7 @@ export const en: Messages = {
     invalid: "This is not a YouTube link",
     jobs: "Converting",
     status: { queued: "Queued", running: "Running", done: "Done", failed: "Failed" },
-    modes: { tab: "Convert tab", video: "Save video", pdf: "PDF", import: "Import" },
+    modes: { tab: "Convert tab", video: "Save video", gp: "Guitar Pro", pdf: "PDF", import: "Import" },
     kindTag: { video: "Video", pdf: "PDF" },
     kinds: { tab: "Tabs", video: "Videos", pdf: "PDFs" },
     allKinds: "All kinds",
@@ -54,6 +54,9 @@ export const en: Messages = {
     uploadButton: "Upload",
     pdfLabel: "PDF file (tab, chords, sheet music)",
     choosePdf: "Choose a PDF first",
+    gpLabel: "Guitar Pro file (.gp3, .gp4 or .gp5)",
+    gpHint: "Of several tracks the first six-string guitar is kept. Export a newer file (.gp, .gpx) as Guitar Pro 5 first.",
+    chooseGp: "Choose a Guitar Pro file first",
     exportLabel: "Converter export (.zip)",
     exportHint:
       "Made with python -m tabreader export on your computer: a song converted there, or a whole library. Your edits in tabstealth stay.",

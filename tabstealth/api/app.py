@@ -31,6 +31,7 @@ from fastapi import Depends, FastAPI, HTTPException, Request
 from fastapi.responses import PlainTextResponse, Response
 from pydantic import BaseModel, Field
 from sqlalchemy import text
+from tabreader import gpfile
 from tabreader.ascii import gp5_to_ascii
 from tabreader.cli import split_title
 
@@ -49,6 +50,7 @@ HERE = Path(__file__).resolve().parent
 YT_URL = re.compile(r"^(https?://(www\.|m\.|music\.)?(youtube\.com|youtu\.be)/\S+|[\w-]{11})$")
 NO_STORE = {"Cache-Control": "no-store"}  # an edited tab must reload, not come from cache
 PDF_MAX = 40 * 1024 * 1024
+GP_MAX = 5 * 1024 * 1024
 IMPORT_MAX = 200 * 1024 * 1024  # a whole library with its PDFs, as one export
 JSON_BODY_MAX = 256 * 1024
 VIDEO_ID = re.compile(r"(?:v=|youtu\.be/|shorts/|embed/)([\w-]{11})|^([\w-]{11})$")
@@ -333,11 +335,12 @@ def _fret(v: int | str) -> tuple[int, bool]:
 
 
 def _bend_of(bend) -> int:
-    """0, 50 or 100: the height of a bend (half or full) from its highest point, in semitones."""
+    """0, 50 or 100: the height of a bend (half or full) from its highest point, in quarter tones
+    (Guitar Pro's unit)."""
     if bend is None or not bend.points:
         return 0
     top = max(p.value for p in bend.points)
-    return 100 if top >= 2 else 50 if top >= 1 else 0
+    return 100 if top > 2 else 50 if top >= 1 else 0
 
 
 def parse(gp5: bytes):
@@ -383,7 +386,7 @@ def change_beat(song, edit: BeatEdit) -> None:
         if spec.bend == 0:
             e.bend = None
         elif have != spec.bend:  # an unchanged bend keeps its own shape
-            st = spec.bend // 50
+            st = spec.bend // 25  # quarter tones: 2 half, 4 full
             e.bend = gp.BendEffect(
                 type=gp.BendType.bend, value=spec.bend, points=[gp.BendPoint(0, 0), gp.BendPoint(6, st), gp.BendPoint(12, st)]
             )
@@ -548,7 +551,11 @@ def create_app(engine=None, accounts: Accounts | None = None, jobs: Jobs | None 
     app.add_middleware(
         BodyLimitMiddleware,
         default=JSON_BODY_MAX,
-        limits={"/api/library/pdf": PDF_MAX + 1024, "/api/library/import": IMPORT_MAX + 1024},
+        limits={
+            "/api/library/pdf": PDF_MAX + 1024,
+            "/api/library/gp": GP_MAX + 1024,
+            "/api/library/import": IMPORT_MAX + 1024,
+        },
     )
     app.add_middleware(SecurityHeadersMiddleware, csp=API_CSP, hsts=accounts.config.cookie_secure)
     app.state.engine, app.state.accounts, app.state.jobs = engine, accounts, jobs
@@ -644,6 +651,22 @@ def create_app(engine=None, accounts: Accounts | None = None, jobs: Jobs | None 
         add_entry(uid, key, {"kind": "pdf", "title": title.strip()[:200] or "PDF", "artist": artist.strip()[:200]})
         db.update_song(engine, uid, key, {"pdf": data})
         return {"video": key, "kind": "pdf", "title": title.strip()[:200] or "PDF", "artist": artist.strip()[:200]}
+
+    @app.post("/api/library/gp")
+    async def upload_gp(request: Request, title: str = "", artist: str = "", uid: int = Depends(user)):
+        """A Guitar Pro 3-5 file as a tab without a video: its first six-string guitar."""
+        data = await request.body()
+        if len(data) > GP_MAX:
+            raise HTTPException(413, "file larger than 5 MB")
+        try:
+            tab = gpfile.load(data)
+        except gpfile.GpError as e:
+            raise HTTPException(400, str(e)) from None
+        name = (title.strip() or tab.title.strip() or "Tab")[:200]
+        values = {"kind": "tab", "title": name, "artist": (artist.strip() or tab.artist.strip())[:200], **gpfile.facts(tab)}
+        key = f"tab-{uuid.uuid4().hex[:10]}"
+        add_entry(uid, key, values | {"gp5": gpfile.dump(tab)})
+        return {"video": key, **values}
 
     @app.post("/api/library/import")
     async def import_library(request: Request, overwrite_edits: bool = False, uid: int = Depends(user)):

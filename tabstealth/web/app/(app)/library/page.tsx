@@ -53,9 +53,10 @@ export default function LibraryPage() {
     onError: (e) => setError(e instanceof ApiError ? e.message : t.common.error),
   });
   // what the link or file becomes: a tab to convert, a video to keep as it is, a PDF, or songs converted elsewhere
-  const [mode, setMode] = useState<"tab" | "video" | "pdf" | "import">("tab");
+  const [mode, setMode] = useState<"tab" | "video" | "gp" | "pdf" | "import">("tab");
   const [bundle, setBundle] = useState<File | null>(null);
   const [done, setDone] = useState<string | null>(null);
+  // the PDF or Guitar Pro file to upload; without a title a PDF takes its file name, a Guitar Pro file the title inside it
   const [pdf, setPdf] = useState<{ file: File | null; title: string; artist: string }>({ file: null, title: "", artist: "" });
   const saveVideo = useMutation({
     mutationFn: (u: string) => api.post<Song>("/api/library/video", { url: u }),
@@ -68,8 +69,9 @@ export default function LibraryPage() {
   });
   const uploadPdf = useMutation({
     mutationFn: () => {
-      const q = new URLSearchParams({ title: pdf.title || pdf.file!.name.replace(/\.pdf$/i, ""), artist: pdf.artist });
-      return api.upload<Song>(`/api/library/pdf?${q}`, pdf.file!);
+      const title = pdf.title || (mode === "pdf" ? pdf.file!.name.replace(/\.pdf$/i, "") : "");
+      const q = new URLSearchParams({ title, artist: pdf.artist });
+      return api.upload<Song>(`/api/library/${mode}?${q}`, pdf.file!);
     },
     onSuccess: (s) => {
       setPdf({ file: null, title: "", artist: "" });
@@ -96,8 +98,8 @@ export default function LibraryPage() {
       setError(null);
       return importBundle.mutate();
     }
-    if (mode === "pdf") {
-      if (!pdf.file) return setError(t.library.choosePdf);
+    if (mode === "pdf" || mode === "gp") {
+      if (!pdf.file) return setError(mode === "pdf" ? t.library.choosePdf : t.library.chooseGp);
       setError(null);
       return uploadPdf.mutate();
     }
@@ -139,12 +141,14 @@ export default function LibraryPage() {
             items={[
               { id: "tab", label: t.library.modes.tab },
               { id: "video", label: t.library.modes.video },
+              { id: "gp", label: t.library.modes.gp },
               { id: "pdf", label: t.library.modes.pdf },
               { id: "import", label: t.library.modes.import },
             ]}
             value={mode}
             onChange={(m) => {
               setMode(m as typeof mode);
+              setPdf({ file: null, title: "", artist: "" });
               setError(null);
               setDone(null);
             }}
@@ -165,16 +169,17 @@ export default function LibraryPage() {
               <span>{t.library.exportHint}</span>
               {error && <span className="text-neg">{error}</span>}
             </label>
-          ) : mode === "pdf" ? (
-            <div className="grid min-w-0 flex-1 gap-3 sm:grid-cols-3">
+          ) : mode === "pdf" || mode === "gp" ? (
+            <div key={mode} className="grid min-w-0 flex-1 gap-3 sm:grid-cols-3">
               <label className="flex flex-col gap-1 text-xs text-ink-muted sm:col-span-3">
-                {t.library.pdfLabel}
+                {mode === "pdf" ? t.library.pdfLabel : t.library.gpLabel}
                 <input
                   type="file"
-                  accept="application/pdf"
+                  accept={mode === "pdf" ? "application/pdf" : ".gp3,.gp4,.gp5"}
                   className="text-sm text-ink file:mr-3 file:rounded-md file:border file:border-border file:bg-surface file:px-3 file:py-1.5 file:text-sm"
                   onChange={(e) => setPdf({ ...pdf, file: e.target.files?.[0] ?? null })}
                 />
+                {mode === "gp" && <span>{t.library.gpHint}</span>}
               </label>
               <Input
                 label={t.library.itemTitle}

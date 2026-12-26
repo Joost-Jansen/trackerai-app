@@ -222,7 +222,7 @@ def test_bend(library):
         "/api/songs/abcdefghijk/beats", json={"bar": 0, "beat": 0, "notes": {"3": {"fret": 7, "bend": 100}, "2": {"fret": 8, "bend": 50}}}
     )
     n = {x.string: x for x in beat0(library).notes}
-    assert max(p.value for p in n[3].effect.bend.points) == 2 and max(p.value for p in n[2].effect.bend.points) == 1
+    assert max(p.value for p in n[3].effect.bend.points) == 4 and max(p.value for p in n[2].effect.bend.points) == 2
     got = c.get("/api/songs/abcdefghijk/beats/0/0").json()["notes"]
     assert got["3"]["bend"] == 100 and got["2"]["bend"] == 50
     c.post("/api/songs/abcdefghijk/beats", json={"bar": 0, "beat": 0, "notes": {"3": {"fret": 7}}})
@@ -470,3 +470,16 @@ def test_notes_are_one_free_text_of_your_own(library):
     # and they go with the account
     db.delete_user(library.engine, library.uid)
     assert db.get_notes(library.engine, library.uid) == ""
+
+
+def test_upload_a_guitar_pro_file(library):
+    c = library.c
+    r = c.post("/api/library/gp?title=Mine", content=library.get("gp5")["gp5"])
+    assert r.status_code == 200, r.text
+    key = r.json()["video"]
+    assert key.startswith("tab-") and r.json()["title"] == "Mine" and r.json()["artist"] == "A"
+    s = next(x for x in c.get("/api/songs").json() if x["video"] == key)
+    assert (s["kind"], s["measures"], s["tempo"], s["time_signature"]) == ("tab", 1, 80, "4/4")
+    assert c.post(f"/api/songs/{key}/beats", json={"bar": 0, "beat": 0, "notes": {"1": {"fret": 3}}}).status_code == 200
+    r = c.post("/api/library/gp", content=b"PK\x03\x04")
+    assert r.status_code == 400 and "Guitar Pro 5" in r.json()["detail"]
