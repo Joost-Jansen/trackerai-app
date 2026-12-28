@@ -18,7 +18,7 @@
   },
   "peerDependencies": {
     "@tanstack/react-query": "^5.104.4",
-    "html-to-image": "^1.11.13",
+    "html-to-image": "^2.3.5",
     "next": "^16.4.2",
     "react": "^19.3.1"
   },
